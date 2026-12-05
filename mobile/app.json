@@ -9,7 +9,8 @@
     "plugins": [
       "expo-router",
       ["expo-camera", { "cameraPermission": "Juste Prix utilise la caméra pour analyser un article ou un menu." }],
-      ["expo-image-picker", { "photosPermission": "Juste Prix utilise vos photos pour analyser un article ou un menu." }]
+      ["expo-image-picker", { "photosPermission": "Juste Prix utilise vos photos pour analyser un article ou un menu." }],
+      ["expo-location", { "locationWhenInUsePermission": "Juste Prix utilise votre position pour adapter les estimations aux prix de votre région." }]
     ],
     "experiments": { "typedRoutes": true }
   }

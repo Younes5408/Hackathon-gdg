@@ -461,6 +461,7 @@ def ensure_database() -> None:
 def estimate_price(product_query: str, location_input: str | None = None, threshold: float = 0.74) -> dict:
     ensure_database()
     loc_info = resolve_location(location_input) if location_input else None
+    used_national_fallback = bool(location_input and (not loc_info or not loc_info["matched_db_location"]))
 
     conn = sqlite3.connect(DB_PATH)
     if loc_info and loc_info["matched_db_location"]:
@@ -468,9 +469,6 @@ def estimate_price(product_query: str, location_input: str | None = None, thresh
             "SELECT product_name, location, min_price, max_price FROM products WHERE location = ?",
             (loc_info["matched_db_location"],),
         ).fetchall()
-    elif location_input:
-        conn.close()
-        return {"error": f"Could not identify a Moroccan location from: '{location_input}'"}
     else:
         rows = conn.execute(
             "SELECT product_name, location, min_price, max_price FROM products"
@@ -482,6 +480,19 @@ def estimate_price(product_query: str, location_input: str | None = None, thresh
         s = score_product_name(product_query, prod_name, threshold=threshold)
         if s >= threshold:
             scored_rows.append((s, prod_name, loc, min_p, max_p))
+
+    # If the selected zone has no entry for this product, use the national catalog.
+    if not scored_rows and location_input and loc_info and loc_info["matched_db_location"]:
+        conn = sqlite3.connect(DB_PATH)
+        rows = conn.execute(
+            "SELECT product_name, location, min_price, max_price FROM products"
+        ).fetchall()
+        conn.close()
+        for prod_name, loc, min_p, max_p in rows:
+            s = score_product_name(product_query, prod_name, threshold=threshold)
+            if s >= threshold:
+                scored_rows.append((s, prod_name, loc, min_p, max_p))
+        used_national_fallback = bool(scored_rows)
 
     if not scored_rows:
         return {"error": f"No product found matching '{product_query}'."}
@@ -495,7 +506,7 @@ def estimate_price(product_query: str, location_input: str | None = None, thresh
     n = len(sorted_by_mid)
     if n == 1:
         central = sorted_by_mid
-    elif location_input:
+    elif location_input and not used_national_fallback:
         central = sorted_by_mid[(n - 1) // 2 : n // 2 + 1]
     else:
         pad = max(1, n // 10)
@@ -511,10 +522,11 @@ def estimate_price(product_query: str, location_input: str | None = None, thresh
         "product_query": product_query,
         "matched_products": sorted({r[1] for r in central}),
         "all_variants_count": len({r[1] for r in filtered}),
-        "city": loc_info["city"] if loc_info else "All Morocco",
-        "neighborhood": loc_info["neighborhood"] if loc_info else "",
-        "street": loc_info["street"] if loc_info else "N/A",
-        "market_zone": loc_info["matched_db_location"] if loc_info else "All Morocco",
+        "city": loc_info["city"] if loc_info and not used_national_fallback else "All Morocco",
+        "neighborhood": loc_info["neighborhood"] if loc_info and not used_national_fallback else "",
+        "street": loc_info["street"] if loc_info and not used_national_fallback else "N/A",
+        "market_zone": "All Morocco (default estimate)" if used_national_fallback else (loc_info["matched_db_location"] if loc_info else "All Morocco"),
+        "used_national_fallback": used_national_fallback,
         "distance_km": loc_info["nearest_km"] if loc_info else None,
         "price_range": f"{low}DH - {high}DH",
         "average_price": f"{avg_price}DH",

@@ -4,9 +4,10 @@ import { z } from 'zod';
 
 const entrySchema = z.object({
   id: z.string(), cat: z.string(), title: z.string(), detail: z.string(), min: z.number(), max: z.number(), unit: z.string(),
-  asked: z.number().optional(), samples: z.number(), why: z.array(z.string()), tip: z.string(),
-  phrase: z.object({ darija: z.string(), fr: z.string() }).optional(), distance: z.string().optional(), duration: z.string().optional(),
-  dishes: z.array(z.object({ name: z.string(), min: z.number(), max: z.number(), asked: z.number() })).optional(),
+  asked: z.number().nullable().optional(), samples: z.number(), why: z.array(z.string()), tip: z.string(),
+  phrase: z.object({ darija: z.string(), fr: z.string() }).nullable().optional(),
+  distance: z.string().nullable().optional(), duration: z.string().nullable().optional(),
+  dishes: z.array(z.object({ name: z.string(), min: z.number(), max: z.number(), asked: z.number() })).nullable().optional(),
   savedAt: z.string().optional(),
 });
 export type HistoryEntry = z.infer<typeof entrySchema>;

@@ -15,12 +15,13 @@ export type ObjectIdentification = {
 };
 export type EstimateResult = Estimate | ObjectIdentification;
 export type EstimateInput = {
-  kind: 'scan' | 'menu' | 'ask' | 'taxi'; query?: string; imageUri?: string; cat?: 'hotel' | 'restaurant' | 'courses' | 'taxi';
-  destination?: string; taxiType?: 'petit' | 'grand'; timeOfDay?: 'jour' | 'nuit';
+  kind: 'scan' | 'menu' | 'ask' | 'taxi'; query?: string; imageUri?: string; cat?: 'hotel' | 'restaurant' | 'courses' | 'taxi' | 'activity';
+  destination?: string; taxiType?: 'petit' | 'grand'; timeOfDay?: 'jour' | 'nuit'; city?: string;
 };
 
 import { Platform } from 'react-native';
 import { File as ExpoFile } from 'expo-file-system';
+import { getUserLocation } from './location';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 let latestEstimate: EstimateResult | null = null;
@@ -40,6 +41,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export async function estimatePrice(input: EstimateInput): Promise<EstimateResult> {
+  const city = input.city || (await getUserLocation())?.city;
   const form = new FormData();
   form.append('kind', input.kind);
   if (input.query) form.append('query', input.query);
@@ -47,6 +49,7 @@ export async function estimatePrice(input: EstimateInput): Promise<EstimateResul
   if (input.destination) form.append('destination', input.destination);
   if (input.taxiType) form.append('taxiType', input.taxiType);
   if (input.timeOfDay) form.append('timeOfDay', input.timeOfDay);
+  if (city) form.append('city', city);
   if (input.imageUri) {
     const fileName = input.imageUri.split('/').pop() || 'capture.jpg';
     if (Platform.OS === 'web') {

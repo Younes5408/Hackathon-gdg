@@ -17,12 +17,12 @@ type PythonPriceResult = {
   avg_price?: number;
 };
 
-async function predictProductPrice(productName: string): Promise<PythonPriceResult> {
+async function predictProductPrice(productName: string, city?: string): Promise<PythonPriceResult> {
   const python = process.env.PYTHON_BIN || 'python';
   try {
     const { stdout } = await execFileAsync(
       python,
-      [resolve(projectRoot, 'main.py'), '--json', productName],
+      [resolve(projectRoot, 'main.py'), '--json', productName, ...(city ? [city] : [])],
       { timeout: 20_000, maxBuffer: 1024 * 1024, encoding: 'utf8' }
     );
     return JSON.parse(stdout) as PythonPriceResult;
@@ -35,10 +35,11 @@ async function predictProductPrice(productName: string): Promise<PythonPriceResu
 export const estimateRequestSchema = z.object({
   kind: z.enum(['scan', 'menu', 'ask', 'taxi']),
   query: z.string().trim().max(1200).optional(),
-  cat: z.enum(['hotel', 'restaurant', 'courses', 'taxi']).optional(),
+  cat: z.enum(['hotel', 'restaurant', 'courses', 'taxi', 'activity']).optional(),
   destination: z.string().trim().max(180).optional(),
   taxiType: z.enum(['petit', 'grand']).optional(),
   timeOfDay: z.enum(['jour', 'nuit']).optional(),
+  city: z.string().trim().max(120).optional(),
 });
 
 const objectIdentificationSchema = {
@@ -83,7 +84,9 @@ export async function estimate(input: z.infer<typeof estimateRequestSchema>, ima
     'Ne retourne pas de prix et n’effectue aucune comparaison. Cette étape sert uniquement à identifier le produit; son nom sera envoyé au prédicteur de prix.',
   ].join(' ') : [
     'Tu es l’assistant de Juste Prix pour tout le Maroc. Réponds en français et en dirhams marocains (DH).',
+    'Si une ville est fournie, adapte ton estimation au contexte de cette ville sans prétendre disposer de relevés locaux vérifiés.',
     'Estime une fourchette indicative à partir de tes connaissances générales, sans prétendre disposer de prix actuels, de relevés locaux ou de comparaisons vérifiées. samples doit toujours valoir 0 car aucune base de prix vérifiée n’est connectée.',
+    'Pour une activité, estime le prix dans la ville fournie; si la durée ou le nombre de personnes n’est pas précisé, indique clairement l’hypothèse retenue dans detail.',
     'Si l’image ne permet pas d’identifier le produit ou le menu de façon fiable, explique cette incertitude dans detail et why, et donne la meilleure identification prudente possible.',
     'Pour un menu, renseigne dishes uniquement avec les plats lisibles et leurs prix affichés; n’invente ni plats ni prix affichés. Les prix estimés restent des estimations.',
     'Pour un taxi, utilise le départ, la destination, le type de taxi et le moment de la journée fournis. N’invente pas distance ou durée si tu ne peux pas les déterminer; utilise null.',
@@ -105,7 +108,7 @@ export async function estimate(input: z.infer<typeof estimateRequestSchema>, ima
   if (!content) throw new Error('OpenAI returned an empty estimate');
   const parsed = JSON.parse(content) as Record<string, unknown>;
   if (isObjectScan) {
-    const prediction = await predictProductPrice(String(parsed.name ?? ''));
+    const prediction = await predictProductPrice(String(parsed.name ?? ''), input.city);
     const pricePrediction = prediction.error ? null : {
       matchedProducts: prediction.matched_products ?? [],
       region: prediction.city ?? 'All Morocco',

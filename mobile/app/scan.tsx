@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { router, useLocalSearchParams } from 'expo-router';
 import { estimatePrice } from '../src/lib/api';
+import { getUserLocation } from '../src/lib/location';
 import { colors } from '../src/theme/colors';
 
 export default function ScanScreen() {
@@ -25,7 +26,8 @@ export default function ScanScreen() {
     if (!uri) { Alert.alert('Analyse impossible', 'La caméra n’a pas fourni d’image.'); return; }
     setBusy(true);
     try {
-      await estimatePrice({ kind: menu ? 'menu' : 'scan', imageUri: uri });
+      const location = await getUserLocation();
+      await estimatePrice({ kind: menu ? 'menu' : 'scan', imageUri: uri, city: location?.city });
       router.replace('/result');
     } catch (error) {
       Alert.alert('Analyse impossible', error instanceof Error ? error.message : 'Vérifiez la connexion puis réessayez.');
