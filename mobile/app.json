@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Juste Prix",
+    "slug": "juste-prix",
+    "scheme": "justeprix",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": [
+      "expo-router",
+      ["expo-camera", { "cameraPermission": "Juste Prix utilise la caméra pour analyser un article ou un menu." }],
+      ["expo-image-picker", { "photosPermission": "Juste Prix utilise vos photos pour analyser un article ou un menu." }]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}
+

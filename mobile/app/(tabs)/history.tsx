@@ -1,0 +1,23 @@
+﻿import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
+import { Card, Screen, TopBar } from '../../src/components/ui';
+import { Estimate, getHistory, setLatestEstimate } from '../../src/lib/api';
+import { colors } from '../../src/theme/colors';
+
+const filters=[['Tout',''],['Taxi','Taxi'],['Restaurant','Restaurant'],['Hôtel','Hôtel'],['Courses','Courses']];
+export default function HistoryScreen(){
+ const [items,setItems]=useState<Estimate[]>([]);const [filter,setFilter]=useState('');
+ const [loading,setLoading]=useState(true);const [error,setError]=useState('');
+ useFocusEffect(useCallback(()=>{let active=true;setLoading(true);getHistory().then(rows=>{if(active){setItems(rows);setError('');}}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Connexion impossible');}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]));
+ const filtered=items.filter(item=>!filter||item.cat.toLowerCase()===filter.toLowerCase());
+ const total=items.length;
+ return <Screen><ScrollView contentContainerStyle={s.page}><TopBar title="Historique"/><Text style={s.subtitle}>Vos vérifications et vos économies.</Text>
+ <Card><Text style={s.label}>VÉRIFICATIONS ENREGISTRÉES</Text><Text style={s.total}>{total}</Text><Text style={s.caption}>Les économies se calculeront à partir des prix annoncés et négociés.</Text><View style={s.chart}>{['L','M','M','J','V','S','D'].map((d,i)=><View key={i} style={s.chartCol}><View style={[s.chartBar,total>0&&i===6&&s.chartBarActive]}/><Text style={s.day}>{d}</Text></View>)}</View><View style={s.metrics}><View><Text style={s.metricValue}>{total}</Text><Text style={s.metricLabel}>vérifications</Text></View><View><Text style={s.metricValue}>—</Text><Text style={s.metricLabel}>prix justes</Text></View><View><Text style={s.metricValue}>—%</Text><Text style={s.metricLabel}>réduction moy.</Text></View></View></Card>
+ <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.filters}>{filters.map(([label,value])=><Pressable key={label} onPress={()=>setFilter(value)} style={[s.filter,filter===value&&s.filterActive]}><Text style={[s.filterText,filter===value&&s.filterTextActive]}>{label}</Text></Pressable>)}</ScrollView>
+ {loading?<ActivityIndicator color={colors.blue700}/>:error?<Text style={s.empty}>{error}</Text>:filtered.length?filtered.map(item=><Pressable key={item.id} onPress={()=>{setLatestEstimate(item);router.push({pathname:'/result',params:{id:item.id}});}} style={s.row}><View style={s.rowIcon}><Ionicons name="pricetag-outline" color={colors.blue700} size={20}/></View><View style={{flex:1}}><Text style={s.name}>{item.title}</Text><Text style={s.meta}>{item.cat} · {item.min}–{item.max} DH</Text></View><Ionicons name="chevron-forward" size={18} color={colors.subtle}/></Pressable>):<Text style={s.empty}>Aucune vérification dans cette catégorie.</Text>}
+ </ScrollView></Screen>;
+}
+const s=StyleSheet.create({page:{padding:20,paddingBottom:32,gap:15},subtitle:{color:colors.muted,fontSize:14,marginTop:-8},label:{color:colors.muted,fontSize:11,fontWeight:'700',letterSpacing:.8},total:{fontSize:34,fontWeight:'800',color:colors.ink,marginTop:8},caption:{fontSize:12,color:colors.muted,marginTop:4,lineHeight:18},chart:{height:75,flexDirection:'row',justifyContent:'space-around',alignItems:'flex-end',marginTop:18},chartCol:{alignItems:'center',gap:5},chartBar:{height:40,width:22,borderRadius:7,backgroundColor:colors.blue100},chartBarActive:{backgroundColor:colors.blue700},day:{color:colors.subtle,fontSize:10},metrics:{flexDirection:'row',justifyContent:'space-between',borderTopWidth:1,borderTopColor:colors.line,paddingTop:14,marginTop:10},metricValue:{fontWeight:'800',color:colors.ink,fontSize:16},metricLabel:{fontSize:10,color:colors.muted,marginTop:3},filters:{gap:8,paddingVertical:2},filter:{paddingHorizontal:15,height:38,borderRadius:19,backgroundColor:'#fff',borderColor:colors.line,borderWidth:1,justifyContent:'center'},filterActive:{backgroundColor:colors.blue900,borderColor:colors.blue900},filterText:{fontSize:12,fontWeight:'600',color:colors.text},filterTextActive:{color:'#fff'},row:{minHeight:66,flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:1,borderBottomColor:colors.line},rowIcon:{width:40,height:40,borderRadius:13,backgroundColor:colors.blue50,alignItems:'center',justifyContent:'center'},name:{fontWeight:'700',color:colors.ink,fontSize:14},meta:{fontSize:12,color:colors.muted,marginTop:3},empty:{fontSize:13,color:colors.muted,textAlign:'center',paddingVertical:26}});
+
