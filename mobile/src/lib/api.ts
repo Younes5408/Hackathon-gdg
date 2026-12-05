@@ -1,4 +1,4 @@
-﻿export type Dish = { name: string; min: number; max: number; asked: number };
+export type Dish = { name: string; min: number; max: number; asked: number };
 export type Estimate = {
   id: string; cat: string; title: string; detail: string; min: number; max: number; unit: string;
   asked?: number | null; samples: number; why: string[]; tip: string;
@@ -9,6 +9,9 @@ export type EstimateInput = {
   kind: 'scan' | 'menu' | 'ask' | 'taxi'; query?: string; imageUri?: string; cat?: 'hotel' | 'restaurant' | 'courses' | 'taxi';
   destination?: string; taxiType?: 'petit' | 'grand'; timeOfDay?: 'jour' | 'nuit';
 };
+
+import { Platform } from 'react-native';
+import { File as ExpoFile } from 'expo-file-system';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000').replace(/\/$/, '');
 let latestEstimate: Estimate | null = null;
@@ -37,7 +40,16 @@ export async function estimatePrice(input: EstimateInput): Promise<Estimate> {
   if (input.timeOfDay) form.append('timeOfDay', input.timeOfDay);
   if (input.imageUri) {
     const fileName = input.imageUri.split('/').pop() || 'capture.jpg';
-    form.append('image', { uri: input.imageUri, name: fileName, type: 'image/jpeg' } as unknown as Blob);
+    if (Platform.OS === 'web') {
+      const imageBlob = await (await fetch(input.imageUri)).blob();
+      form.append('image', imageBlob, fileName);
+    } else {
+      const imageFile = new ExpoFile(input.imageUri);
+      const imageBlob = new Blob([await imageFile.arrayBuffer()], {
+        type: imageFile.type || 'image/jpeg',
+      });
+      form.append('image', imageBlob, fileName);
+    }
   }
   const result = await api<Estimate>('/api/estimate', { method: 'POST', body: form });
   setLatestEstimate(result);
