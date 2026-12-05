@@ -5,6 +5,10 @@ export type Estimate = {
   phrase?: { darija: string; fr: string } | null; distance?: string | null; duration?: string | null;
   dishes?: Dish[] | null; savedAt?: string;
 };
+export type ObjectIdentification = {
+  id: string; kind: 'identification'; nature: string; name: string;
+};
+export type EstimateResult = Estimate | ObjectIdentification;
 export type EstimateInput = {
   kind: 'scan' | 'menu' | 'ask' | 'taxi'; query?: string; imageUri?: string; cat?: 'hotel' | 'restaurant' | 'courses' | 'taxi';
   destination?: string; taxiType?: 'petit' | 'grand'; timeOfDay?: 'jour' | 'nuit';
@@ -14,9 +18,9 @@ import { Platform } from 'react-native';
 import { File as ExpoFile } from 'expo-file-system';
 
 const API_URL = (process.env.EXPO_PUBLIC_API_URL || 'http://localhost:3000').replace(/\/$/, '');
-let latestEstimate: Estimate | null = null;
+let latestEstimate: EstimateResult | null = null;
 
-export function setLatestEstimate(value: Estimate) { latestEstimate = value; }
+export function setLatestEstimate(value: EstimateResult) { latestEstimate = value; }
 export function getLatestEstimate() { return latestEstimate; }
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -30,7 +34,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function estimatePrice(input: EstimateInput): Promise<Estimate> {
+export async function estimatePrice(input: EstimateInput): Promise<EstimateResult> {
   const form = new FormData();
   form.append('kind', input.kind);
   if (input.query) form.append('query', input.query);
@@ -45,13 +49,10 @@ export async function estimatePrice(input: EstimateInput): Promise<Estimate> {
       form.append('image', imageBlob, fileName);
     } else {
       const imageFile = new ExpoFile(input.imageUri);
-      const imageBlob = new Blob([await imageFile.arrayBuffer()], {
-        type: imageFile.type || 'image/jpeg',
-      });
-      form.append('image', imageBlob, fileName);
+      form.append('image', imageFile as unknown as Blob, fileName);
     }
   }
-  const result = await api<Estimate>('/api/estimate', { method: 'POST', body: form });
+  const result = await api<EstimateResult>('/api/estimate', { method: 'POST', body: form });
   setLatestEstimate(result);
   return result;
 }

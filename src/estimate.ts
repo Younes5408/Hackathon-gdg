@@ -11,7 +11,20 @@ export const estimateRequestSchema = z.object({
   timeOfDay: z.enum(['jour', 'nuit']).optional(),
 });
 
-const responseSchema = {
+const objectIdentificationSchema = {
+  name: 'object_identification',
+  strict: true,
+  schema: {
+    type: 'object', additionalProperties: false,
+    properties: {
+      nature: { type: 'string' },
+      name: { type: 'string' },
+    },
+    required: ['nature', 'name'],
+  },
+} as const;
+
+const priceEstimateSchema = {
   name: 'price_estimate',
   strict: true,
   schema: {
@@ -32,13 +45,18 @@ export async function estimate(input: z.infer<typeof estimateRequestSchema>, ima
   if (!apiKey) throw new Error('OPENAI_NOT_CONFIGURED');
 
   const client = new OpenAI({ apiKey });
-  const instructions = [
-    'Tu es l’assistant de Juste Prix pour Oujda, Maroc. Réponds en français et en dirhams marocains (DH).',
-    'Pour une image, identifie d’abord la nature et le nom précis de l’objet ou des plats visibles. N’invente pas de détails illisibles. Utilise cat pour une catégorie courte et title pour le nom reconnu.',
+  const isObjectScan = input.kind === 'scan';
+  const instructions = isObjectScan ? [
+    'Tu identifies des objets photographiés partout au Maroc. Réponds en français.',
+    'Retourne uniquement deux informations : nature, la catégorie générale de l’objet; name, son nom identifiable, sa marque ou son modèle seulement si ces éléments sont visibles ou reconnaissables avec fiabilité.',
+    'Identifie l’objet principal au centre ou le plus visible. Si la marque ou le modèle ne peut pas être établi, donne un nom générique précis et indique dans name que la marque ou le modèle n’est pas identifiable.',
+    'N’ajoute aucun prix, estimation, comparaison, conseil, commentaire ou détail qui ne soit pas visible. N’invente rien.',
+  ].join(' ') : [
+    'Tu es l’assistant de Juste Prix pour tout le Maroc. Réponds en français et en dirhams marocains (DH).',
     'Estime une fourchette indicative à partir de tes connaissances générales, sans prétendre disposer de prix actuels, de relevés locaux ou de comparaisons vérifiées. samples doit toujours valoir 0 car aucune base de prix vérifiée n’est connectée.',
     'Si l’image ne permet pas d’identifier le produit ou le menu de façon fiable, explique cette incertitude dans detail et why, et donne la meilleure identification prudente possible.',
     'Pour un menu, renseigne dishes uniquement avec les plats lisibles et leurs prix affichés; n’invente ni plats ni prix affichés. Les prix estimés restent des estimations.',
-    'Pour un taxi, prends en compte départ Hay Lazaret, destination, petit/grand taxi et jour/nuit. N’invente pas distance ou durée si tu ne peux pas les déterminer; utilise null.',
+    'Pour un taxi, utilise le départ, la destination, le type de taxi et le moment de la journée fournis. N’invente pas distance ou durée si tu ne peux pas les déterminer; utilise null.',
     'Dans asked, retourne le prix affiché uniquement s’il est explicitement visible dans l’image ou donné par l’utilisateur; sinon null. Fournis un conseil de négociation concret et une phrase en darija avec traduction française si elle convient, sinon phrase=null.',
   ].join(' ');
 
@@ -47,11 +65,15 @@ export async function estimate(input: z.infer<typeof estimateRequestSchema>, ima
   const completion = await client.chat.completions.create({
     model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
     temperature: 0.2,
-    response_format: { type: 'json_schema', json_schema: responseSchema },
+    response_format: {
+      type: 'json_schema',
+      json_schema: isObjectScan ? objectIdentificationSchema : priceEstimateSchema,
+    },
     messages: [{ role: 'system', content: instructions }, { role: 'user', content: userContent }],
   });
   const content = completion.choices[0]?.message.content;
   if (!content) throw new Error('OpenAI returned an empty estimate');
   const parsed = JSON.parse(content) as Record<string, unknown>;
+  if (isObjectScan) return { id: randomUUID(), kind: 'identification' as const, ...parsed };
   return { id: randomUUID(), ...parsed, samples: 0 };
 }

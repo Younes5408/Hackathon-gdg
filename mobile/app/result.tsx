@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, Text
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Button, Card, Heading, Screen, TopBar } from '../src/components/ui';
-import { Estimate, getHistory, getLatestEstimate, saveHistory, setLatestEstimate } from '../src/lib/api';
+import { Estimate, EstimateResult, getHistory, getLatestEstimate, saveHistory, setLatestEstimate } from '../src/lib/api';
 import { colors } from '../src/theme/colors';
 
 function verdict(asked: number, min: number, max: number) {
@@ -14,7 +14,7 @@ function verdict(asked: number, min: number, max: number) {
 }
 export default function ResultScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
-  const [data, setData] = useState<Estimate | null>(getLatestEstimate());
+  const [data, setData] = useState<EstimateResult | null>(getLatestEstimate());
   const [price, setPrice] = useState('');
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(!getLatestEstimate());
@@ -22,19 +22,22 @@ export default function ResultScreen() {
   useEffect(() => {
     if (params.id) {
       getHistory().then((items) => { const found = items.find((item) => item.id === params.id); if (found) { setData(found); setLatestEstimate(found); setPrice(found.asked?.toString() || ''); } }).catch(() => {}).finally(() => setLoading(false));
-    } else { const current = getLatestEstimate(); if (current) { setData(current); setPrice(current.asked?.toString() || ''); setLoading(false); } }
+    } else { const current = getLatestEstimate(); if (current) { setData(current); setPrice('asked' in current ? current.asked?.toString() || '' : ''); setLoading(false); } }
   }, [params.id]);
   const amount = Number(price);
-  const opinion = useMemo(() => data && Number.isFinite(amount) && amount > 0 ? verdict(amount, data.min, data.max) : null, [amount, data]);
-  const scaleMin = data ? Math.floor(data.min * 0.5) : 0;
-  const scaleMax = data ? Math.ceil(Math.max(data.max * 1.6, (amount || data.max) * 1.1)) : 1;
-  const pricePosition = data && amount > 0 ? Math.min(97, Math.max(3, ((amount - scaleMin) / (scaleMax - scaleMin)) * 100)) : null;
-  const fairStart = data ? ((data.min - scaleMin) / (scaleMax - scaleMin)) * 100 : 0;
-  const fairWidth = data ? ((data.max - data.min) / (scaleMax - scaleMin)) * 100 : 0;
+  const priceData = data && 'min' in data ? data : null;
+  const opinion = useMemo(() => priceData && Number.isFinite(amount) && amount > 0 ? verdict(amount, priceData.min, priceData.max) : null, [amount, priceData]);
+  const scaleMin = priceData ? Math.floor(priceData.min * 0.5) : 0;
+  const scaleMax = priceData ? Math.ceil(Math.max(priceData.max * 1.6, (amount || priceData.max) * 1.1)) : 1;
+  const pricePosition = priceData && amount > 0 ? Math.min(97, Math.max(3, ((amount - scaleMin) / (scaleMax - scaleMin)) * 100)) : null;
+  const fairStart = priceData ? ((priceData.min - scaleMin) / (scaleMax - scaleMin)) * 100 : 0;
+  const fairWidth = priceData ? ((priceData.max - priceData.min) / (scaleMax - scaleMin)) * 100 : 0;
   if (loading) return <Screen><View style={s.center}><ActivityIndicator color={colors.blue700} /></View></Screen>;
   if (!data) return <Screen><TopBar title="Résultat" onBack={() => router.back()} /><View style={s.center}><Text style={s.muted}>Aucune analyse à afficher.</Text><Button title="Nouvelle vérification" onPress={() => router.replace('/')} /></View></Screen>;
+  if (data && 'kind' in data && data.kind === 'identification') return <Screen><View style={{ flex: 1, padding: 20, justifyContent: 'space-between' }}><TopBar title="Objet identifié" onBack={() => router.back()} /><View style={{ flex: 1, justifyContent: 'center' }}><Card><Text style={s.cardLabel}>Nature</Text><Text style={{ color: colors.ink, fontSize: 20, fontWeight: '700', marginTop: 8 }}>{data.nature}</Text><Text style={[s.cardLabel, { marginTop: 24 }]}>Nom identifié</Text><Text style={{ color: colors.ink, fontSize: 25, fontWeight: '800', marginTop: 8 }}>{data.name}</Text></Card></View><Button title="Scanner un autre objet" onPress={() => router.replace('/scan')} /></View></Screen>;
+  if (!('min' in data)) return <Screen><View style={s.center}><Text style={s.muted}>Aucune estimation disponible.</Text><Button title="Nouvelle vérification" onPress={() => router.replace('/')} /></View></Screen>;
   async function save() {
-    try { const value = { ...data!, ...(Number(price) > 0 ? { asked: Number(price) } : {}) }; await saveHistory(value); setSaved(true); Alert.alert('Enregistré', 'Ajouté à votre historique.'); }
+    try { const value = { ...data!, ...(Number(price) > 0 ? { asked: Number(price) } : {}) }; await saveHistory(value as Estimate); setSaved(true); Alert.alert('Enregistré', 'Ajouté à votre historique.'); }
     catch (error) { Alert.alert('Enregistrement impossible', error instanceof Error ? error.message : 'Vérifiez la connexion.'); }
   }
   return <Screen><ScrollView contentContainerStyle={s.page} showsVerticalScrollIndicator={false}>
