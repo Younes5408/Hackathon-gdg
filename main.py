@@ -545,6 +545,15 @@ def print_result(res: dict) -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 2 and sys.argv[1] == "--json":
+        if len(sys.argv) < 3:
+            print(json.dumps({"error": "A product name is required."}, ensure_ascii=False))
+        else:
+            product_arg = sys.argv[2]
+            location_arg = sys.argv[3] if len(sys.argv) >= 4 else None
+            print(json.dumps(estimate_price(product_arg, location_arg), ensure_ascii=False))
+        sys.exit(0)
+
     if len(sys.argv) >= 2:
         product_arg = sys.argv[1]
         location_arg = sys.argv[2] if len(sys.argv) >= 3 else None

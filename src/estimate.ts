@@ -1,6 +1,36 @@
 ﻿import { randomUUID } from 'node:crypto';
 import OpenAI from 'openai';
+import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { z } from 'zod';
+
+const execFileAsync = promisify(execFile);
+const projectRoot = process.cwd();
+
+type PythonPriceResult = {
+  error?: string;
+  city?: string;
+  matched_products?: string[];
+  min_price?: number;
+  max_price?: number;
+  avg_price?: number;
+};
+
+async function predictProductPrice(productName: string): Promise<PythonPriceResult> {
+  const python = process.env.PYTHON_BIN || 'python';
+  try {
+    const { stdout } = await execFileAsync(
+      python,
+      [resolve(projectRoot, 'main.py'), '--json', productName],
+      { timeout: 20_000, maxBuffer: 1024 * 1024, encoding: 'utf8' }
+    );
+    return JSON.parse(stdout) as PythonPriceResult;
+  } catch (error) {
+    console.error('Python product price predictor failed', error);
+    throw new Error('PRICE_PREDICTOR_UNAVAILABLE', { cause: error });
+  }
+}
 
 export const estimateRequestSchema = z.object({
   kind: z.enum(['scan', 'menu', 'ask', 'taxi']),
@@ -48,9 +78,9 @@ export async function estimate(input: z.infer<typeof estimateRequestSchema>, ima
   const isObjectScan = input.kind === 'scan';
   const instructions = isObjectScan ? [
     'Tu identifies des objets photographiés partout au Maroc. Réponds en français.',
-    'Retourne uniquement deux informations : nature, la catégorie générale de l’objet; name, son nom identifiable, sa marque ou son modèle seulement si ces éléments sont visibles ou reconnaissables avec fiabilité.',
-    'Identifie l’objet principal au centre ou le plus visible. Si la marque ou le modèle ne peut pas être établi, donne un nom générique précis et indique dans name que la marque ou le modèle n’est pas identifiable.',
-    'N’ajoute aucun prix, estimation, comparaison, conseil, commentaire ou détail qui ne soit pas visible. N’invente rien.',
+    'Identifie l’objet principal au centre ou le plus visible. Retourne nature, sa catégorie générale, et name, son nom identifiable ou son nom commercial/modèle uniquement si cela est visible ou fiable.',
+    'Utilise un nom de produit concis et courant, en français ou en anglais, afin qu’il puisse être recherché dans un catalogue marocain. Si la marque ou le modèle ne peut pas être établi, donne un nom générique précis et ne l’invente pas.',
+    'Ne retourne pas de prix et n’effectue aucune comparaison. Cette étape sert uniquement à identifier le produit; son nom sera envoyé au prédicteur de prix.',
   ].join(' ') : [
     'Tu es l’assistant de Juste Prix pour tout le Maroc. Réponds en français et en dirhams marocains (DH).',
     'Estime une fourchette indicative à partir de tes connaissances générales, sans prétendre disposer de prix actuels, de relevés locaux ou de comparaisons vérifiées. samples doit toujours valoir 0 car aucune base de prix vérifiée n’est connectée.',
@@ -74,6 +104,23 @@ export async function estimate(input: z.infer<typeof estimateRequestSchema>, ima
   const content = completion.choices[0]?.message.content;
   if (!content) throw new Error('OpenAI returned an empty estimate');
   const parsed = JSON.parse(content) as Record<string, unknown>;
-  if (isObjectScan) return { id: randomUUID(), kind: 'identification' as const, ...parsed };
+  if (isObjectScan) {
+    const prediction = await predictProductPrice(String(parsed.name ?? ''));
+    const pricePrediction = prediction.error ? null : {
+      matchedProducts: prediction.matched_products ?? [],
+      region: prediction.city ?? 'All Morocco',
+      minPrice: prediction.min_price ?? null,
+      maxPrice: prediction.max_price ?? null,
+      averagePrice: prediction.avg_price ?? null,
+      currency: 'DH',
+    };
+    return {
+      id: randomUUID(),
+      kind: 'identification' as const,
+      ...parsed,
+      pricePrediction,
+      pricePredictionError: prediction.error ?? null,
+    };
+  }
   return { id: randomUUID(), ...parsed, samples: 0 };
 }

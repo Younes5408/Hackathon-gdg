@@ -71,6 +71,9 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
   if (errorMessage(err) === 'OPENAI_NOT_CONFIGURED') {
     return res.status(503).json({ error: { code: 'AI_NOT_CONFIGURED', message: 'Le service d’estimation OpenAI n’est pas configuré.' } });
   }
+  if (errorMessage(err) === 'PRICE_PREDICTOR_UNAVAILABLE') {
+    return res.status(503).json({ error: { code: 'PRICE_PREDICTOR_UNAVAILABLE', message: 'Le prédicteur de prix Python est indisponible.' } });
+  }
   if (err instanceof z.ZodError) {
     return res.status(400).json({ error: { code: 'INVALID_REQUEST', message: 'Les données envoyées sont invalides.', details: err.issues.map(({ path, message }) => ({ path, message })) } });
   }

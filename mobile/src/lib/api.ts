@@ -7,6 +7,11 @@ export type Estimate = {
 };
 export type ObjectIdentification = {
   id: string; kind: 'identification'; nature: string; name: string;
+  pricePrediction: {
+    matchedProducts: string[]; region: string; minPrice: number | null; maxPrice: number | null;
+    averagePrice: number | null; currency: string;
+  } | null;
+  pricePredictionError: string | null;
 };
 export type EstimateResult = Estimate | ObjectIdentification;
 export type EstimateInput = {
